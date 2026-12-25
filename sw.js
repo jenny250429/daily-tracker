@@ -1,101 +1,122 @@
-
-const CACHE = "daily-tracker-v1.2.1";
+/*
+ * Daily Tracker Service Worker
+ * Release: 1.3.0
+ *
+ * Cache Storage is disposable application cache.
+ * User data is stored separately in IndexedDB.
+ * This file must never delete or modify IndexedDB.
+ */
+const APP_VERSION = "1.3.0";
+const CACHE_NAME = `daily-tracker-v${APP_VERSION}`;
 
 const CORE_ASSETS = [
-  "/",
-  "/index.html",
-  "/app.js",
-  "/manifest.webmanifest"
+  "./",
+  "./index.html",
+  "./app.js?v=1.1.0",
+  "./manifest.webmanifest"
 ];
 
 const OPTIONAL_ASSETS = [
-  "/icon.svg",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon.png"
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./apple-touch-icon.png"
 ];
 
-// Install: cache core files first
 self.addEventListener("install", event => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE);
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
 
-      // Core files must be available for offline startup.
-      await cache.addAll(CORE_ASSETS);
+    // Core files must be available for offline startup.
+    await cache.addAll(CORE_ASSETS);
 
-      // Icons are optional for application functionality.
-      await Promise.all(
-        OPTIONAL_ASSETS.map(async path => {
-          try {
-            await cache.add(path);
-          } catch (error) {
-            console.warn("Optional asset not cached:", path);
-          }
-        })
-      );
+    // Icons are optional. A missing icon must not block SW installation.
+    await Promise.all(OPTIONAL_ASSETS.map(async asset => {
+      try {
+        await cache.add(asset);
+      } catch (error) {
+        console.warn("[Daily Tracker] Optional asset not cached:", asset, error);
+      }
+    }));
 
-      await self.skipWaiting();
-    })()
-  );
+    await self.skipWaiting();
+  })());
 });
 
-// Activate: remove old application caches
 self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys =>
-        Promise.all(
-          keys
-            .filter(key =>
-              key.startsWith("daily-tracker-") &&
-              key !== CACHE
-            )
-            .map(key => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+
+    // Only remove old caches belonging to this application.
+    // Never delete IndexedDB: it contains the user's records.
+    await Promise.all(
+      keys
+        .filter(key => key.startsWith("daily-tracker-v") && key !== CACHE_NAME)
+        .map(key => caches.delete(key))
+    );
+
+    await self.clients.claim();
+  })());
 });
 
-// Fetch: cache-first for offline application use
+self.addEventListener("message", event => {
+  if (event.data === "GET_APP_VERSION") {
+    event.ports?.[0]?.postMessage({
+      app: "Daily Tracker",
+      version: APP_VERSION
+    });
+  }
+});
+
 self.addEventListener("fetch", event => {
   const request = event.request;
 
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(CACHE);
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
 
-      // Navigation: use cached application entry point.
-      if (request.mode === "navigate") {
-        const cachedPage = await cache.match("/index.html");
-
+    // Navigation: network-first to avoid serving stale HTML after deployment.
+    // If offline, fall back to the cached application shell.
+    if (request.mode === "navigate") {
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.type === "basic") {
+          await cache.put("./index.html", response.clone());
+        }
+        return response;
+      } catch (error) {
+        const cachedPage = await cache.match("./index.html");
         if (cachedPage) return cachedPage;
 
-        return fetch(request);
+        return new Response(
+          "Daily Tracker 当前离线，且本设备尚无离线页面缓存。请联网打开一次后再试。",
+          {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" }
+          }
+        );
       }
+    }
 
-      // Static resources: ignore version query parameters.
-      const cached = await cache.match(request, {
-        ignoreSearch: true
-      });
+    // Static assets: cache-first; URL query strings are respected.
+    const cached = await cache.match(request, { ignoreSearch: false });
+    if (cached) return cached;
 
-      if (cached) return cached;
-
-      // Network fallback for resources not yet cached.
+    try {
       const response = await fetch(request);
-
       if (response.ok && response.type === "basic") {
         await cache.put(request, response.clone());
       }
-
       return response;
-    })()
-  );
+    } catch (error) {
+      // Compatibility fallback for a previously cached equivalent resource.
+      const fallback = await cache.match(request, { ignoreSearch: true });
+      if (fallback) return fallback;
+      throw error;
+    }
+  })());
 });
