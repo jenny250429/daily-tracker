@@ -34,6 +34,16 @@ changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 if not re.search(rf"^## \[{re.escape(version)}\]\s+-\s+\d{{4}}-\d{{2}}-\d{{2}}$", changelog, re.M):
     fail(f"CHANGELOG.md has no release heading for {version}")
 
+
+html = (ROOT / "index.html").read_text(encoding="utf-8")
+app = (ROOT / "app.js").read_text(encoding="utf-8")
+if f"app.js?v={version}" not in html:
+    fail(f"index.html app.js cache-busting version does not match {version}")
+if f"sw.js?v={version}" not in app:
+    fail(f"app.js Service Worker URL version does not match {version}")
+if r"\\n<meta name=" in html:
+    fail("index.html contains a literal \\n sequence before a meta tag")
+
 schema = metadata.get("schemaVersion")
 if not isinstance(schema, int) or schema < 1:
     fail("VERSION.json schemaVersion must be a positive integer")
