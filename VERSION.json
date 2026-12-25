@@ -1,0 +1,8 @@
+{
+  "name": "Daily Tracker",
+  "version": "1.3.0",
+  "releaseDate": "2026-12-26",
+  "channel": "stable",
+  "schemaVersion": 1,
+  "notes": "建立正式版本管理基线；改进 Service Worker 在线更新与离线启动策略。"
+}
