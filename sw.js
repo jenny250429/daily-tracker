@@ -1,25 +1,46 @@
 
-const CACHE = "daily-tracker-v1.2.0";
+const CACHE = "daily-tracker-v1.2.1";
 
-const ASSETS = [
+const CORE_ASSETS = [
   "/",
   "/index.html",
   "/app.js",
-  "/manifest.webmanifest",
+  "/manifest.webmanifest"
+];
+
+const OPTIONAL_ASSETS = [
   "/icon.svg",
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png"
 ];
 
+// Install: cache core files first
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(CACHE);
+
+      // Core files must be available for offline startup.
+      await cache.addAll(CORE_ASSETS);
+
+      // Icons are optional for application functionality.
+      await Promise.all(
+        OPTIONAL_ASSETS.map(async path => {
+          try {
+            await cache.add(path);
+          } catch (error) {
+            console.warn("Optional asset not cached:", path);
+          }
+        })
+      );
+
+      await self.skipWaiting();
+    })()
   );
 });
 
+// Activate: remove old application caches
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
@@ -37,6 +58,7 @@ self.addEventListener("activate", event => {
   );
 });
 
+// Fetch: cache-first for offline application use
 self.addEventListener("fetch", event => {
   const request = event.request;
 
@@ -46,29 +68,34 @@ self.addEventListener("fetch", event => {
 
   if (url.origin !== self.location.origin) return;
 
-  // 网页导航：优先使用本地缓存
-  if (request.mode === "navigate") {
-    event.respondWith(
-      caches.match("/index.html")
-        .then(cached => cached || fetch(request))
-    );
-    return;
-  }
-
-  // 静态资源：缓存优先，网络作为后备
   event.respondWith(
-    caches.match(request)
-      .then(cached => {
-        if (cached) return cached;
+    (async () => {
+      const cache = await caches.open(CACHE);
 
-        return fetch(request).then(response => {
-          if (response.ok && response.type === "basic") {
-            const copy = response.clone();
-            caches.open(CACHE)
-              .then(cache => cache.put(request, copy));
-          }
-          return response;
-        });
-      })
+      // Navigation: use cached application entry point.
+      if (request.mode === "navigate") {
+        const cachedPage = await cache.match("/index.html");
+
+        if (cachedPage) return cachedPage;
+
+        return fetch(request);
+      }
+
+      // Static resources: ignore version query parameters.
+      const cached = await cache.match(request, {
+        ignoreSearch: true
+      });
+
+      if (cached) return cached;
+
+      // Network fallback for resources not yet cached.
+      const response = await fetch(request);
+
+      if (response.ok && response.type === "basic") {
+        await cache.put(request, response.clone());
+      }
+
+      return response;
+    })()
   );
 });
