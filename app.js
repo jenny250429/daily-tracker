@@ -172,15 +172,13 @@ function bind(){ $$("[data-page]").forEach(b=>b.onclick=()=>navigate(b.dataset.p
  $("#export-data").onclick=exportData;$("#import-trigger").onclick=()=>$("#import-file").click();$("#import-file").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{await importData(f)}catch(err){alert("导入失败："+err.message)}e.target.value=""};$("#clear-data").onclick=clearData;
 }
 async function boot(){bind();applyDeviceMode();window.addEventListener("resize",applyDeviceMode);$("#today-label").textContent=new Date().toLocaleDateString("zh-CN",{year:"numeric",month:"long",day:"numeric"});try{db=await openDB();await refresh();if(!settings.initialized){if(!settings.selectedHabitIds.length)settings.selectedHabitIds=activeHabits().map(h=>h.id);settings.initialized=true;await saveSettings()}$("#db-status").textContent="IndexedDB · 本地模式";renderAll();if("serviceWorker" in navigator&&location.protocol!=="file:"){
-  const isLocal=location.hostname==="127.0.0.1"||location.hostname==="localhost";
-  if(isLocal){
-   // Local development should always load the current files directly.
-   // Remove stale service workers left by previous builds; preserve IndexedDB.
-   const regs=await navigator.serviceWorker.getRegistrations();
-   if(regs.length){await Promise.all(regs.map(r=>r.unregister()));if(navigator.serviceWorker.controller&&!sessionStorage.getItem("dt_sw_cleanup_reload")){sessionStorage.setItem("dt_sw_cleanup_reload","1");location.reload();return}}
-  }else{
-   navigator.serviceWorker.register("./sw.js?v=1.1.0").catch(err=>console.warn("Service worker registration failed",err));
-  }
+  // Keep the existing registration. Do not unregister or reload on startup:
+  // doing so can create an install/control loop and makes PWA installation flaky.
+  try{
+   const registration=await navigator.serviceWorker.register("./sw.js?v=1.3.1",{scope:"./",updateViaCache:"none"});
+   // Ask the browser to check for a new worker; failure must not block the app.
+   registration.update().catch(err=>console.warn("Service worker update check failed",err));
+  }catch(err){console.warn("Service worker registration failed",err)}
  }}catch(e){$("#db-status").textContent="数据库不可用";console.error(e);alert("无法初始化本地数据库。请使用 localhost 或 HTTPS 打开应用。")}}
 bindClock();function bindClock(){setInterval(()=>{if(db){if(currentPage==="today")renderToday();if(currentPage==="time")renderTime()}},1000)}
 document.addEventListener("DOMContentLoaded",boot);

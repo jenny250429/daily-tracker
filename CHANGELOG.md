@@ -2,6 +2,20 @@
 
 Daily Tracker 使用语义化版本号（MAJOR.MINOR.PATCH）。
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+- 移除应用启动时对 Service Worker 的主动注销和强制刷新逻辑。
+- 统一 Service Worker 注册 URL 与应用脚本缓存参数为 v1.3.1。
+- 注册时设置 `updateViaCache: "none"`，并在启动后请求检查更新。
+- 修复 `index.html` 中误写入的字面量 `\\n`，整理 PWA 元数据。
+- Service Worker 安装时将图标作为可选资源缓存，避免图标缺失阻断安装。
+- 导航请求优先联网，离线时回退到已缓存应用壳。
+
+### Data safety
+- IndexedDB schemaVersion 保持不变；不删除、不重建、不迁移用户数据。
+- Service Worker 仅管理 Cache Storage。
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

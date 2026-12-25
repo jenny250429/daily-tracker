@@ -1,23 +1,40 @@
-# Daily Tracker v1.3.0 完整替换包
+# Daily Tracker v1.3.1 完整替换包上传说明
 
-本包不包含 `app.js.change.txt`、`index.html.change.txt` 等补丁说明文件。
+本 ZIP 是完整仓库快照，不是补丁包。解压后可看到仓库根目录中的完整文件和目录。
 
-## 上传方式
+## GitHub 上传
 
-把 ZIP 解压后，将文件按原有相对路径上传到 GitHub 仓库根目录：
+1. 打开 https://github.com/jenny250429/daily-tracker。
+2. 建议先下载当前仓库 ZIP 作为额外备份。
+3. 解压本 ZIP。
+4. 将文件按原有相对路径上传到仓库根目录，覆盖同名文件并保留目录结构（包括 `.github/workflows/`、`scripts/`）。
+5. 本版主要变更文件：`app.js`、`index.html`、`sw.js`、`VERSION.json`、`CHANGELOG.md`、`README.md`、`scripts/check-version.py`、`UPLOAD-INSTRUCTIONS.md`。
+6. 检查 GitHub Actions 的 **Version consistency** 是否通过。
+7. 等待 Cloudflare Workers Production 部署成功。
 
-- **完整替换**仓库根目录的 `sw.js`。
-- **新增** `VERSION.json`、`CHANGELOG.md`、`VERSIONING.md`。
-- **新增** `scripts/check-version.py`。
-- **新增** `.github/workflows/version-check.yml`。
+## 本版修复
 
-`app.js` 和 `index.html` 本次不要求替换。现有 `app.js` 的 SW 注册 URL 查询参数仍为 `v=1.1.0`，这只是脚本 URL 的缓存刷新参数；浏览器仍会对该 Service Worker URL 检查脚本内容是否变化。待本版部署和验收后，再安排下一次应用脚本版本更新，避免本次为了统一字符串而让你手工替换不必要的大文件。
+- 移除应用启动时注销 Service Worker 和强制刷新逻辑。
+- Service Worker 与 app.js 资源 URL 统一使用 v1.3.1，并主动检查更新。
+- 修复 `index.html` 中误写入的字面量 `\\n`，整理 PWA 元数据。
+- 导航请求 network-first，离线时回退到缓存应用页面；静态资源 cache-first。
+- 图标缓存失败不会阻断 Service Worker 安装。
 
-## 上传后
+## 数据安全
 
-1. 确认 GitHub Actions 中 Version consistency 通过。
-2. 等待 Cloudflare Production 部署完成。
-3. 手机上清除该站点缓存/网站数据（目前无正式数据时可操作），重新打开网址。
-4. 测试在线访问、离线启动和 PWA 安装。
+- IndexedDB schemaVersion 仍为 1。
+- 本版不删除、不重建、不迁移 IndexedDB。
+- Service Worker 仅清理 `daily-tracker-v*` 旧 Cache Storage。
+- 不要为了日常升级清除浏览器网站数据；这可能删除本地记录。
 
-注意：本次 Service Worker 只清理 Cache Storage，不会删除 IndexedDB。不要把浏览器“清除网站数据”作为日常升级步骤。
+## 验收
+
+- [ ] GitHub Actions 版本检查通过。
+- [ ] Cloudflare Production 部署成功。
+- [ ] Chrome Application > Manifest 能读取 manifest 和 192/512 PNG 图标。
+- [ ] Application > Service Workers 显示已安装并 Activated 的 worker。
+- [ ] Chrome 显示安装应用选项并可完成安装。
+- [ ] 联网打开一次后，断网可启动。
+- [ ] 更新前后 IndexedDB 记录保留。
+
+代码检查通过不等于已在 Android/Chrome 实机完成安装测试；最终还需在部署后验证浏览器的安装判定。
