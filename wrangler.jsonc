@@ -1,6 +1,8 @@
 {
   "name": "daily-tracker",
   "compatibility_date": "2026-12-26",
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "."
   }
